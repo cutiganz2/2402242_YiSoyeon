@@ -17,6 +17,22 @@ const els = {
 let currentItems = [];
 let showingBookmarks = false;
 
+function normalizeImageUrl(url, size = '400x240') {
+  if (!url || !String(url).trim()) {
+    return `https://via.placeholder.com/${size}?text=TourAPI`;
+  }
+  return String(url).trim().replace(/^http:\/\//i, 'https://');
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function loadBookmarks() {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
@@ -52,20 +68,32 @@ function openModal(item) {
   const title = item.title || '제목 없음';
   const addr = item.addr1 || '주소 정보 없음';
   const tel = item.tel || '연락처 정보 없음';
-  const img = item.firstimage || 'https://via.placeholder.com/520x220?text=No+Image';
+  const imgUrl = normalizeImageUrl(item.firstimage, '520x220');
   const query = encodeURIComponent(`${title} ${addr}`);
 
   els.modalContent.innerHTML = `
-    <img src="${img}" alt="${title}" />
-    <h2>${title}</h2>
-    <p><strong>주소:</strong> ${addr}</p>
-    <p><strong>연락처:</strong> ${tel}</p>
+    <img id="modalImg" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(title)}" />
+    <h2>${escapeHtml(title)}</h2>
+    <p><strong>주소:</strong> ${escapeHtml(addr)}</p>
+    <p><strong>연락처:</strong> ${escapeHtml(tel)}</p>
     <div class="modal-links">
       <a href="https://map.kakao.com/?q=${query}" target="_blank" rel="noopener">카카오맵 검색</a>
       <a href="https://map.naver.com/v5/search/${query}" target="_blank" rel="noopener">네이버지도 검색</a>
     </div>
     <button type="button" id="closeModalBtn">닫기</button>
   `;
+
+  const modalImg = document.getElementById('modalImg');
+  if (modalImg) {
+    modalImg.addEventListener(
+      'error',
+      () => {
+        modalImg.src = 'https://via.placeholder.com/520x220?text=No+Image';
+      },
+      { once: true }
+    );
+  }
+
   els.detailModal.showModal();
   document.getElementById('closeModalBtn').addEventListener('click', () => els.detailModal.close());
 }
@@ -83,9 +111,16 @@ function renderCards(items) {
     card.className = 'card';
 
     const img = document.createElement('img');
-    img.src = item.firstimage || 'https://via.placeholder.com/400x240?text=TourAPI';
+    img.src = normalizeImageUrl(item.firstimage, '400x240');
     img.alt = item.title || '관광지 이미지';
     img.loading = 'lazy';
+    img.addEventListener(
+      'error',
+      () => {
+        img.src = 'https://via.placeholder.com/400x240?text=TourAPI';
+      },
+      { once: true }
+    );
 
     const body = document.createElement('div');
     body.className = 'card-body';
