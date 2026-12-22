@@ -1,4 +1,4 @@
-const PROXY_URL = 'https://script.google.com/macros/s/AKfycbz6jzilXFj7mYy2qDc8yv_Jw2aT4swMfyIMmesThHD8p53inoqQ9t9ZkJXbmv-ULlNP/exec';
+const PROXY_URL = 'https://script.google.com/macros/s/여기에_배포한_웹앱_ID/exec';
 const STORAGE_KEY = 'tourapi_bookmarks_v1';
 
 const els = {
@@ -6,7 +6,10 @@ const els = {
   typeSelect: document.getElementById('typeSelect'),
   keywordInput: document.getElementById('keywordInput'),
   searchBtn: document.getElementById('searchBtn'),
+  resetBtn: document.getElementById('resetBtn'),
+  emptyResetBtn: document.getElementById('emptyResetBtn'),
   toggleBookmarkViewBtn: document.getElementById('toggleBookmarkViewBtn'),
+  copyBookmarkBtn: document.getElementById('copyBookmarkBtn'),
   bookmarkCount: document.getElementById('bookmarkCount'),
   statusText: document.getElementById('statusText'),
   cardGrid: document.getElementById('cardGrid'),
@@ -31,6 +34,12 @@ function escapeHtml(value) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function formatLicense(code) {
+  if (code === 'Type1') return '공공누리 제1유형 (출처표시)';
+  if (code === 'Type3') return '공공누리 제3유형 (출처표시+상업적 이용금지)';
+  return '공공누리 정보 미표기';
 }
 
 function loadBookmarks() {
@@ -64,10 +73,31 @@ function toggleBookmark(item) {
   renderCards(showingBookmarks ? next : currentItems);
 }
 
+async function copyBookmarksText() {
+  const bookmarks = loadBookmarks();
+  if (!bookmarks.length) {
+    els.statusText.textContent = '복사할 북마크가 없습니다. 먼저 찜하기를 눌러주세요.';
+    return;
+  }
+
+  const lines = bookmarks.map((item, idx) =>
+    `${idx + 1}. ${item.title || '제목 없음'} (${item.addr1 || '주소 정보 없음'})`
+  );
+  const text = `[나의 여행지 북마크]\n${lines.join('\n')}`;
+
+  try {
+    await navigator.clipboard.writeText(text);
+    els.statusText.textContent = `북마크 ${bookmarks.length}건을 클립보드에 복사했습니다.`;
+  } catch {
+    els.statusText.textContent = '클립보드 복사에 실패했습니다. 브라우저 권한을 확인하세요.';
+  }
+}
+
 function openModal(item) {
   const title = item.title || '제목 없음';
   const addr = item.addr1 || '주소 정보 없음';
-  const tel = item.tel || '연락처 정보 없음';
+  const tel = (item.tel || '').trim();
+  const license = formatLicense(item.cpyrhtDivCd);
   const imgUrl = normalizeImageUrl(item.firstimage, '520x220');
   const query = encodeURIComponent(`${title} ${addr}`);
 
@@ -75,7 +105,8 @@ function openModal(item) {
     <img id="modalImg" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(title)}" />
     <h2>${escapeHtml(title)}</h2>
     <p><strong>주소:</strong> ${escapeHtml(addr)}</p>
-    <p><strong>연락처:</strong> ${escapeHtml(tel)}</p>
+    ${tel ? `<p><strong>연락처:</strong> ${escapeHtml(tel)}</p>` : '<p class="modal-meta">연락처 정보 없음</p>'}
+    <p class="modal-meta"><strong>저작권:</strong> ${escapeHtml(license)}</p>
     <div class="modal-links">
       <a href="https://map.kakao.com/?q=${query}" target="_blank" rel="noopener">카카오맵 검색</a>
       <a href="https://map.naver.com/v5/search/${query}" target="_blank" rel="noopener">네이버지도 검색</a>
@@ -98,14 +129,21 @@ function openModal(item) {
   document.getElementById('closeModalBtn').addEventListener('click', () => els.detailModal.close());
 }
 
+function setEmptyResetVisible(show) {
+  els.emptyResetBtn.classList.toggle('hidden', !show);
+}
+
 function renderCards(items) {
   els.cardGrid.innerHTML = '';
   if (!items.length) {
     els.cardGrid.innerHTML = '<p>표시할 여행지가 없습니다.</p>';
+    setEmptyResetVisible(!showingBookmarks);
     return;
   }
 
+  setEmptyResetVisible(false);
   const fragment = document.createDocumentFragment();
+
   items.forEach((item) => {
     const card = document.createElement('article');
     card.className = 'card';
@@ -162,6 +200,7 @@ async function fetchTours() {
   const keyword = els.keywordInput.value.trim();
 
   els.statusText.textContent = 'TourAPI 데이터를 불러오는 중...';
+  setEmptyResetVisible(false);
 
   const params = new URLSearchParams({
     mode: keyword ? 'search' : 'area',
@@ -180,15 +219,27 @@ async function fetchTours() {
   } catch (err) {
     console.error(err);
     els.statusText.textContent = '데이터 조회에 실패했습니다. Apps Script 배포 및 TourAPI 키를 확인하세요.';
+    setEmptyResetVisible(true);
   }
 }
 
+function resetFilters() {
+  els.areaSelect.value = '1';
+  els.typeSelect.value = '12';
+  els.keywordInput.value = '';
+  fetchTours();
+}
+
 els.searchBtn.addEventListener('click', fetchTours);
+els.resetBtn.addEventListener('click', resetFilters);
+els.emptyResetBtn.addEventListener('click', resetFilters);
 els.keywordInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') fetchTours();
 });
+els.copyBookmarkBtn.addEventListener('click', copyBookmarksText);
 els.toggleBookmarkViewBtn.addEventListener('click', () => {
   showingBookmarks = !showingBookmarks;
+  setEmptyResetVisible(false);
   if (showingBookmarks) {
     const bookmarks = loadBookmarks();
     els.statusText.textContent = `저장한 북마크 ${bookmarks.length}건`;
