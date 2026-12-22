@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TourAPI 여행지 파인더</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="header">
+    <h1>TourAPI 여행지 파인더</h1>
+    <p>지역·테마별 조회, 북마크(localStorage), 상세 모달 &amp; 지도 연결</p>
+  </header>
+
+  <main class="container">
+    <section class="controls">
+      <select id="areaSelect">
+        <option value="1">서울</option>
+        <option value="6">부산</option>
+        <option value="32">강원</option>
+        <option value="39">제주</option>
+        <option value="31">경기</option>
+      </select>
+
+      <select id="typeSelect">
+        <option value="12">관광지</option>
+        <option value="39">음식점</option>
+        <option value="32">숙박</option>
+        <option value="15">축제/공연/행사</option>
+      </select>
+
+      <input id="keywordInput" type="text" placeholder="키워드 검색 (예: 해변, 카페)" />
+      <button id="searchBtn" type="button">조회</button>
+      <button id="toggleBookmarkViewBtn" type="button">북마크 보기 (<span id="bookmarkCount">0</span>)</button>
+    </section>
+
+    <p id="statusText" class="status">불러오는 중...</p>
+    <section id="cardGrid" class="grid"></section>
+  </main>
+
+  <dialog id="detailModal" class="modal">
+    <article id="modalContent"></article>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
