@@ -4,6 +4,7 @@ const VISITED_KEY = 'tourapi_visited_v1';
 const VISITED_META_KEY = 'tourapi_visited_meta_v1';
 const MEMO_KEY = 'tourapi_memos_v1';
 const COURSE_KEY = 'tourapi_course_v1';
+const ALL_AREA_CODES = ['1', '6', '32', '39', '31'];
 
 const FALLBACK_SVG =
   'data:image/svg+xml;charset=UTF-8,' +
@@ -463,6 +464,22 @@ function renderCards(items) {
   els.cardGrid.append(fragment);
 }
 
+async function fetchAreaBatch(areaCode, contentTypeId, keyword, pageNo) {
+  const params = new URLSearchParams({
+    mode: keyword ? 'search' : 'area',
+    areaCode,
+    contentTypeId,
+    keyword,
+    pageNo: String(pageNo)
+  });
+  const res = await fetch(`${PROXY_URL}?${params.toString()}`);
+  const data = await res.json();
+  const body = data?.response?.body;
+  const rawItems = body?.items?.item;
+  const items = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
+  return { items, totalCount: Number(body?.totalCount ?? items.length) };
+}
+
 async function fetchTours(append = false) {
   viewMode = 'api';
   syncTabButtons();
@@ -476,22 +493,31 @@ async function fetchTours(append = false) {
   els.statusText.textContent = append ? '추가 여행지를 불러오는 중...' : 'TourAPI 데이터를 불러오는 중...';
   setEmptyResetVisible(false);
 
-  const params = new URLSearchParams({
-    mode: keyword ? 'search' : 'area',
-    areaCode,
-    contentTypeId,
-    keyword,
-    pageNo: String(targetPage)
-  });
-
   try {
-    const res = await fetch(`${PROXY_URL}?${params.toString()}`);
-    const data = await res.json();
-    const body = data?.response?.body;
-    const rawItems = body?.items?.item;
-    const pageItems = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
+    let pageItems = [];
+    let fetchedTotal = 0;
 
-    totalCount = Number(body?.totalCount ?? pageItems.length);
+    if (!areaCode && !keyword) {
+      const batches = await Promise.all(
+        ALL_AREA_CODES.map((code) => fetchAreaBatch(code, contentTypeId, '', targetPage))
+      );
+      const seen = new Set();
+      batches.forEach(({ items, totalCount: batchTotal }) => {
+        fetchedTotal += batchTotal;
+        items.forEach((item) => {
+          if (!seen.has(item.contentid)) {
+            seen.add(item.contentid);
+            pageItems.push(item);
+          }
+        });
+      });
+    } else {
+      const batch = await fetchAreaBatch(areaCode, contentTypeId, keyword, targetPage);
+      pageItems = batch.items;
+      fetchedTotal = batch.totalCount;
+    }
+
+    totalCount = fetchedTotal;
     currentPage = targetPage;
     currentItems = append ? [...currentItems, ...pageItems] : pageItems;
 
