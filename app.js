@@ -1,8 +1,18 @@
 const PROXY_URL = 'https://script.google.com/macros/s/AKfycbwWd5EjXGqY9FkLWq1ef8zxmL2P93_Q5_DTrEFiQEsYdODvYDKWDGHeKRMl3LUmXGHK/exec';
 const BOOKMARK_KEY = 'tourapi_bookmarks_v1';
 const VISITED_KEY = 'tourapi_visited_v1';
+const VISITED_META_KEY = 'tourapi_visited_meta_v1';
 const MEMO_KEY = 'tourapi_memos_v1';
 const COURSE_KEY = 'tourapi_course_v1';
+
+const FALLBACK_SVG =
+  'data:image/svg+xml;charset=UTF-8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240">' +
+      '<rect width="400" height="240" fill="#ddfdf7"/>' +
+      '<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#897a6b" font-family="sans-serif" font-size="22">TourAPI</text>' +
+    '</svg>'
+  );
 
 const els = {
   areaSelect: document.getElementById('areaSelect'),
@@ -33,14 +43,16 @@ const els = {
 };
 
 let currentItems = [];
-let viewMode = 'api'; // 'api' | 'location' | 'bookmarks' | 'visited'
+let viewMode = 'api';
 let highlightedId = null;
 let currentPage = 1;
 let totalCount = 0;
 let lastCoords = null;
+let modalRequestSeq = 0;
+let preserveStatusOnce = false;
 
-function normalizeImageUrl(url, size = '400x240') {
-  if (!url || !String(url).trim()) return `https://via.placeholder.com/${size}?text=TourAPI`;
+function normalizeImageUrl(url) {
+  if (!url || !String(url).trim()) return FALLBACK_SVG;
   return String(url).trim().replace(/^http:\/\//i, 'https://');
 }
 
@@ -73,6 +85,7 @@ function loadJson(key, fallback) {
 
 const loadBookmarks = () => loadJson(BOOKMARK_KEY, []);
 const loadVisitedIds = () => loadJson(VISITED_KEY, []);
+const loadVisitedMeta = () => loadJson(VISITED_META_KEY, {});
 const loadMemos = () => loadJson(MEMO_KEY, {});
 const loadCourse = () => loadJson(COURSE_KEY, []);
 
@@ -81,8 +94,9 @@ function saveBookmarks(list) {
   updateStats();
 }
 
-function saveVisitedIds(ids) {
+function saveVisited(ids, meta) {
   localStorage.setItem(VISITED_KEY, JSON.stringify(ids));
+  localStorage.setItem(VISITED_META_KEY, JSON.stringify(meta));
   updateStats();
 }
 
@@ -223,12 +237,8 @@ function getSortedItems(items) {
 function getActiveSourceItems() {
   if (viewMode === 'bookmarks') return loadBookmarks();
   if (viewMode === 'visited') {
-    const visitedSet = new Set(loadVisitedIds());
-    const map = new Map();
-    [...currentItems, ...loadBookmarks()].forEach((item) => {
-      if (visitedSet.has(item.contentid)) map.set(item.contentid, item);
-    });
-    return [...map.values()];
+    const meta = loadVisitedMeta();
+    return loadVisitedIds().map((id) => meta[id]).filter(Boolean);
   }
   return currentItems;
 }
@@ -241,8 +251,11 @@ function updateLoadMoreVisibility() {
 function refreshView() {
   syncTabButtons();
   const source = getActiveSourceItems();
-  if (viewMode === 'bookmarks') els.statusText.textContent = `저장한 북마크 ${source.length}건`;
-  if (viewMode === 'visited') els.statusText.textContent = `스탬프 완료 여행지 ${source.length}건`;
+  if (!preserveStatusOnce) {
+    if (viewMode === 'bookmarks') els.statusText.textContent = `저장한 북마크 ${source.length}건`;
+    if (viewMode === 'visited') els.statusText.textContent = `스탬프 완료 여행지 ${source.length}건`;
+  }
+  preserveStatusOnce = false;
   renderCards(getSortedItems(source));
   updateLoadMoreVisibility();
 }
@@ -254,9 +267,24 @@ function toggleBookmark(item) {
   refreshView();
 }
 
-function toggleVisited(contentId) {
+function toggleVisited(item) {
+  const id = item.contentid;
   const visited = loadVisitedIds();
-  saveVisitedIds(visited.includes(contentId) ? visited.filter((id) => id !== contentId) : [...visited, contentId]);
+  const meta = loadVisitedMeta();
+  const exists = visited.includes(id);
+
+  if (exists) {
+    delete meta[id];
+    saveVisited(visited.filter((v) => v !== id), meta);
+    els.statusText.textContent = `"${item.title || '여행지'}" 스탬프를 취소했습니다.`;
+  } else {
+    meta[id] = item;
+    saveVisited([...visited, id], meta);
+    viewMode = 'visited';
+    highlightedId = id;
+    els.statusText.textContent = `"${item.title || '여행지'}" 스탬프가 저장되어 스탬프 목록을 표시합니다.`;
+  }
+  preserveStatusOnce = true;
   refreshView();
 }
 
@@ -287,16 +315,17 @@ async function fetchOverview(contentId) {
 }
 
 async function openModal(item, isRandom = false) {
+  const reqId = ++modalRequestSeq;
   const title = item.title || '제목 없음';
   const addr = item.addr1 || '주소 정보 없음';
   const tel = (item.tel || '').trim();
   const license = formatLicense(item.cpyrhtDivCd);
-  const imgUrl = normalizeImageUrl(item.firstimage, '520x220');
+  const imgUrl = normalizeImageUrl(item.firstimage);
   const query = encodeURIComponent(`${title} ${addr}`);
   const kakaoRouteUrl = (item.mapx && item.mapy)
     ? `https://map.kakao.com/link/to/${encodeURIComponent(title)},${encodeURIComponent(item.mapy)},${encodeURIComponent(item.mapx)}`
     : `https://map.kakao.com/?q=${query}`;
-  const naverRouteUrl = `https://map.naver.com/v5/search/${query}`;
+  const naverRouteUrl = `https://map.naver.com/p/search/${query}`;
   const savedMemo = loadMemos()[item.contentid] || '';
 
   els.modalContent.innerHTML = `
@@ -323,7 +352,7 @@ async function openModal(item, isRandom = false) {
 
   const modalImg = document.getElementById('modalImg');
   modalImg?.addEventListener('error', () => {
-    modalImg.src = 'https://via.placeholder.com/520x220?text=No+Image';
+    modalImg.src = FALLBACK_SVG;
   }, { once: true });
 
   document.getElementById('saveMemoBtn').addEventListener('click', () => {
@@ -332,9 +361,10 @@ async function openModal(item, isRandom = false) {
     els.statusText.textContent = `"${title}" 한줄 메모를 저장했습니다.`;
   });
   document.getElementById('closeModalBtn').addEventListener('click', () => els.detailModal.close());
-  els.detailModal.showModal();
+  if (!els.detailModal.open) els.detailModal.showModal();
 
   const overviewText = await fetchOverview(item.contentid);
+  if (reqId !== modalRequestSeq || !els.detailModal.open) return;
   const overviewEl = document.getElementById('modalOverview');
   if (overviewEl) overviewEl.textContent = overviewText;
 }
@@ -364,11 +394,11 @@ function renderCards(items) {
     if (highlightedId === item.contentid) card.classList.add('highlight');
 
     const img = document.createElement('img');
-    img.src = normalizeImageUrl(item.firstimage, '400x240');
+    img.src = normalizeImageUrl(item.firstimage);
     img.alt = item.title || '관광지 이미지';
     img.loading = 'lazy';
     img.addEventListener('error', () => {
-      img.src = 'https://via.placeholder.com/400x240?text=TourAPI';
+      img.src = FALLBACK_SVG;
     }, { once: true });
 
     const body = document.createElement('div');
@@ -412,7 +442,7 @@ function renderCards(items) {
     stampBtn.type = 'button';
     stampBtn.className = visited ? 'stamp-btn done' : 'stamp-btn';
     stampBtn.textContent = visited ? '방문 취소' : '방문 스탬프';
-    stampBtn.addEventListener('click', () => toggleVisited(item.contentid));
+    stampBtn.addEventListener('click', () => toggleVisited(item));
 
     const courseBtn = document.createElement('button');
     courseBtn.type = 'button';
@@ -504,7 +534,7 @@ async function fetchNearby(append = false) {
     mode: 'location',
     mapX: String(lastCoords.mapX),
     mapY: String(lastCoords.mapY),
-    radius: '3000',
+    radius: '5000',
     contentTypeId: els.typeSelect.value,
     pageNo: String(targetPage)
   });
@@ -520,7 +550,7 @@ async function fetchNearby(append = false) {
     currentPage = targetPage;
     currentItems = append ? [...currentItems, ...pageItems] : pageItems;
 
-    els.statusText.textContent = `내 주변 3km 내 총 ${totalCount}건 중 ${currentItems.length}건 표시됨`;
+    els.statusText.textContent = `내 주변 5km 내 총 ${totalCount}건 중 ${currentItems.length}건 표시됨`;
     renderCards(getSortedItems(currentItems));
     updateLoadMoreVisibility();
   } catch (err) {
@@ -530,8 +560,8 @@ async function fetchNearby(append = false) {
 }
 
 function resetFilters() {
-  els.areaSelect.value = '1';
-  els.typeSelect.value = '12';
+  els.areaSelect.value = '';
+  els.typeSelect.value = '';
   els.sortSelect.value = 'default';
   els.keywordInput.value = '';
   fetchTours(false);
