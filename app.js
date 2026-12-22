@@ -1,4 +1,4 @@
-const PROXY_URL = 'https://script.google.com/macros/s/여기에_배포한_웹앱_ID/exec';
+const PROXY_URL = 'https://script.google.com/macros/s/AKfycbz6jzilXFj7mYy2qDc8yv_Jw2aT4swMfyIMmesThHD8p53inoqQ9t9ZkJXbmv-ULlNP/exec';
 const STORAGE_KEY = 'tourapi_bookmarks_v1';
 
 const els = {
