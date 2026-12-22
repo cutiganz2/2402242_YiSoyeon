@@ -9,11 +9,10 @@
 <body>
   <header class="header">
     <h1>TourAPI 여행지 파인더</h1>
-    <p>지역·테마별 조회 · 오늘 어디 갈까 랜덤 뽑기 · 여행 스탬프 레벨업</p>
+    <p>지역·테마 조회 · 내 주변 찾기 · 당일치기 코스 빌더 · 스탬프 레벨업</p>
   </header>
 
   <main class="container">
-    <!-- 독창 기능: 여행 스탬프 진행률 카드 -->
     <section class="stamp-card" aria-label="여행 스탬프 현황">
       <div class="stamp-info">
         <strong id="travelLevel">Lv.1 새싹 여행자</strong>
@@ -40,14 +39,34 @@
         <option value="15">축제/공연/행사</option>
       </select>
 
+      <select id="sortSelect" aria-label="정렬 기준">
+        <option value="default">기본순</option>
+        <option value="name">이름순 (가나다)</option>
+        <option value="image">이미지 있는 곳 우선</option>
+      </select>
+
       <input id="keywordInput" type="text" placeholder="키워드 검색 (예: 해변, 카페)" />
       <button id="searchBtn" type="button" class="btn-pink">조회</button>
+      <button id="nearbyBtn" type="button" class="btn-mint">내 주변 관광지</button>
       <button id="randomPickBtn" type="button" class="btn-brown">오늘 어디 갈까?</button>
       <button id="resetBtn" type="button" class="btn-mint">초기화</button>
       <button id="toggleBookmarkViewBtn" type="button" class="btn-mint">
         북마크 (<span id="bookmarkCount">0</span>)
       </button>
-      <button id="copyBookmarkBtn" type="button" class="btn-mint">북마크 복사</button>
+      <button id="toggleVisitedViewBtn" type="button" class="btn-mint">
+        스탬프 (<span id="visitedCount">0</span>)
+      </button>
+    </section>
+
+    <section class="course-panel" aria-label="당일치기 여행 코스">
+      <div class="course-header">
+        <strong>당일치기 여행 코스 (<span id="courseCount">0</span>곳)</strong>
+        <div class="course-actions">
+          <button id="copyCourseBtn" type="button" class="btn-pink">코스 복사</button>
+          <button id="clearCourseBtn" type="button" class="btn-mint">코스 초기화</button>
+        </div>
+      </div>
+      <ol id="courseList" class="course-list"></ol>
     </section>
 
     <div class="status-row">
@@ -56,6 +75,10 @@
     </div>
 
     <section id="cardGrid" class="grid"></section>
+
+    <div class="more-wrap">
+      <button id="loadMoreBtn" type="button" class="btn-brown hidden">더 보기</button>
+    </div>
   </main>
 
   <footer class="footer">
