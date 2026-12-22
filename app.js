@@ -1,16 +1,21 @@
-const PROXY_URL = 'https://script.google.com/macros/s/여기에_배포한_웹앱_ID/exec';
-const STORAGE_KEY = 'tourapi_bookmarks_v1';
+const PROXY_URL = 'https://script.google.com/macros/s/AKfycbwWd5EjXGqY9FkLWq1ef8zxmL2P93_Q5_DTrEFiQEsYdODvYDKWDGHeKRMl3LUmXGHK/exec';
+const BOOKMARK_KEY = 'tourapi_bookmarks_v1';
+const VISITED_KEY = 'tourapi_visited_v1';
 
 const els = {
   areaSelect: document.getElementById('areaSelect'),
   typeSelect: document.getElementById('typeSelect'),
   keywordInput: document.getElementById('keywordInput'),
   searchBtn: document.getElementById('searchBtn'),
+  randomPickBtn: document.getElementById('randomPickBtn'),
   resetBtn: document.getElementById('resetBtn'),
   emptyResetBtn: document.getElementById('emptyResetBtn'),
   toggleBookmarkViewBtn: document.getElementById('toggleBookmarkViewBtn'),
   copyBookmarkBtn: document.getElementById('copyBookmarkBtn'),
   bookmarkCount: document.getElementById('bookmarkCount'),
+  travelLevel: document.getElementById('travelLevel'),
+  stampSummary: document.getElementById('stampSummary'),
+  stampProgressBar: document.getElementById('stampProgressBar'),
   statusText: document.getElementById('statusText'),
   cardGrid: document.getElementById('cardGrid'),
   detailModal: document.getElementById('detailModal'),
@@ -19,6 +24,7 @@ const els = {
 
 let currentItems = [];
 let showingBookmarks = false;
+let highlightedId = null;
 
 function normalizeImageUrl(url, size = '400x240') {
   if (!url || !String(url).trim()) {
@@ -42,25 +48,57 @@ function formatLicense(code) {
   return '공공누리 정보 미표기';
 }
 
-function loadBookmarks() {
+function loadJsonArray(key) {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    return JSON.parse(localStorage.getItem(key) || '[]');
   } catch {
     return [];
   }
 }
 
-function saveBookmarks(list) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  updateBookmarkCount();
+function loadBookmarks() {
+  return loadJsonArray(BOOKMARK_KEY);
 }
 
-function updateBookmarkCount() {
-  els.bookmarkCount.textContent = String(loadBookmarks().length);
+function loadVisitedIds() {
+  return loadJsonArray(VISITED_KEY);
+}
+
+function saveBookmarks(list) {
+  localStorage.setItem(BOOKMARK_KEY, JSON.stringify(list));
+  updateStats();
+}
+
+function saveVisitedIds(ids) {
+  localStorage.setItem(VISITED_KEY, JSON.stringify(ids));
+  updateStats();
+}
+
+function getTravelLevel(count) {
+  if (count >= 10) return 'Lv.5 마스터 여행자';
+  if (count >= 7) return 'Lv.4 탐험가';
+  if (count >= 4) return 'Lv.3 단골 여행자';
+  if (count >= 2) return 'Lv.2 발걸음 여행자';
+  return 'Lv.1 새싹 여행자';
+}
+
+function updateStats() {
+  const bookmarkLen = loadBookmarks().length;
+  const visitedLen = loadVisitedIds().length;
+  const percent = Math.min(100, (visitedLen / 10) * 100);
+
+  els.bookmarkCount.textContent = String(bookmarkLen);
+  els.travelLevel.textContent = getTravelLevel(visitedLen);
+  els.stampSummary.textContent = `방문 완료 ${visitedLen}곳 / 찜 ${bookmarkLen}곳`;
+  els.stampProgressBar.style.width = `${percent}%`;
 }
 
 function isBookmarked(contentId) {
   return loadBookmarks().some((item) => item.contentid === contentId);
+}
+
+function isVisited(contentId) {
+  return loadVisitedIds().includes(contentId);
 }
 
 function toggleBookmark(item) {
@@ -73,6 +111,15 @@ function toggleBookmark(item) {
   renderCards(showingBookmarks ? next : currentItems);
 }
 
+function toggleVisited(contentId) {
+  const visited = loadVisitedIds();
+  const next = visited.includes(contentId)
+    ? visited.filter((id) => id !== contentId)
+    : [...visited, contentId];
+  saveVisitedIds(next);
+  renderCards(showingBookmarks ? loadBookmarks() : currentItems);
+}
+
 async function copyBookmarksText() {
   const bookmarks = loadBookmarks();
   if (!bookmarks.length) {
@@ -80,10 +127,12 @@ async function copyBookmarksText() {
     return;
   }
 
-  const lines = bookmarks.map((item, idx) =>
-    `${idx + 1}. ${item.title || '제목 없음'} (${item.addr1 || '주소 정보 없음'})`
-  );
-  const text = `[나의 여행지 북마크]\n${lines.join('\n')}`;
+  const visitedSet = new Set(loadVisitedIds());
+  const lines = bookmarks.map((item, idx) => {
+    const stamp = visitedSet.has(item.contentid) ? '[방문완료] ' : '';
+    return `${idx + 1}. ${stamp}${item.title || '제목 없음'} (${item.addr1 || '주소 정보 없음'})`;
+  });
+  const text = `[나의 여행지 북마크 & 스탬프]\n${lines.join('\n')}`;
 
   try {
     await navigator.clipboard.writeText(text);
@@ -93,7 +142,20 @@ async function copyBookmarksText() {
   }
 }
 
-function openModal(item) {
+function pickRandomTour() {
+  const pool = showingBookmarks ? loadBookmarks() : currentItems;
+  if (!pool.length) {
+    els.statusText.textContent = '뽑을 여행지가 없습니다. 먼저 목록을 조회해주세요.';
+    return;
+  }
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  highlightedId = picked.contentid;
+  els.statusText.textContent = `오늘의 추천 여행지: ${picked.title || '제목 없음'}`;
+  renderCards(pool);
+  openModal(picked, true);
+}
+
+function openModal(item, isRandom = false) {
   const title = item.title || '제목 없음';
   const addr = item.addr1 || '주소 정보 없음';
   const tel = (item.tel || '').trim();
@@ -102,6 +164,7 @@ function openModal(item) {
   const query = encodeURIComponent(`${title} ${addr}`);
 
   els.modalContent.innerHTML = `
+    ${isRandom ? '<p class="modal-meta"><strong>오늘의 랜덤 추천</strong></p>' : ''}
     <img id="modalImg" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(title)}" />
     <h2>${escapeHtml(title)}</h2>
     <p><strong>주소:</strong> ${escapeHtml(addr)}</p>
@@ -111,7 +174,7 @@ function openModal(item) {
       <a href="https://map.kakao.com/?q=${query}" target="_blank" rel="noopener">카카오맵 검색</a>
       <a href="https://map.naver.com/v5/search/${query}" target="_blank" rel="noopener">네이버지도 검색</a>
     </div>
-    <button type="button" id="closeModalBtn">닫기</button>
+    <button type="button" id="closeModalBtn" class="btn-brown">닫기</button>
   `;
 
   const modalImg = document.getElementById('modalImg');
@@ -145,8 +208,11 @@ function renderCards(items) {
   const fragment = document.createDocumentFragment();
 
   items.forEach((item) => {
+    const visited = isVisited(item.contentid);
     const card = document.createElement('article');
     card.className = 'card';
+    if (visited) card.classList.add('visited');
+    if (highlightedId === item.contentid) card.classList.add('highlight');
 
     const img = document.createElement('img');
     img.src = normalizeImageUrl(item.firstimage, '400x240');
@@ -163,9 +229,20 @@ function renderCards(items) {
     const body = document.createElement('div');
     body.className = 'card-body';
 
+    const top = document.createElement('div');
+    top.className = 'card-top';
+
     const title = document.createElement('h3');
     title.className = 'card-title';
     title.textContent = item.title || '제목 없음';
+    top.append(title);
+
+    if (visited) {
+      const badge = document.createElement('span');
+      badge.className = 'badge-visited';
+      badge.textContent = '스탬프 완료';
+      top.append(badge);
+    }
 
     const addr = document.createElement('p');
     addr.className = 'card-addr';
@@ -179,13 +256,19 @@ function renderCards(items) {
     bookmarkBtn.textContent = isBookmarked(item.contentid) ? '찜 해제' : '찜하기';
     bookmarkBtn.addEventListener('click', () => toggleBookmark(item));
 
+    const stampBtn = document.createElement('button');
+    stampBtn.type = 'button';
+    stampBtn.className = visited ? 'stamp-btn done' : 'stamp-btn';
+    stampBtn.textContent = visited ? '방문 취소' : '방문 스탬프';
+    stampBtn.addEventListener('click', () => toggleVisited(item.contentid));
+
     const detailBtn = document.createElement('button');
     detailBtn.type = 'button';
     detailBtn.textContent = '상세/지도';
     detailBtn.addEventListener('click', () => openModal(item));
 
-    actions.append(bookmarkBtn, detailBtn);
-    body.append(title, addr, actions);
+    actions.append(bookmarkBtn, stampBtn, detailBtn);
+    body.append(top, addr, actions);
     card.append(img, body);
     fragment.append(card);
   });
@@ -195,6 +278,7 @@ function renderCards(items) {
 
 async function fetchTours() {
   showingBookmarks = false;
+  highlightedId = null;
   const areaCode = els.areaSelect.value;
   const contentTypeId = els.typeSelect.value;
   const keyword = els.keywordInput.value.trim();
@@ -231,6 +315,7 @@ function resetFilters() {
 }
 
 els.searchBtn.addEventListener('click', fetchTours);
+els.randomPickBtn.addEventListener('click', pickRandomTour);
 els.resetBtn.addEventListener('click', resetFilters);
 els.emptyResetBtn.addEventListener('click', resetFilters);
 els.keywordInput.addEventListener('keydown', (e) => {
@@ -239,6 +324,7 @@ els.keywordInput.addEventListener('keydown', (e) => {
 els.copyBookmarkBtn.addEventListener('click', copyBookmarksText);
 els.toggleBookmarkViewBtn.addEventListener('click', () => {
   showingBookmarks = !showingBookmarks;
+  highlightedId = null;
   setEmptyResetVisible(false);
   if (showingBookmarks) {
     const bookmarks = loadBookmarks();
@@ -250,5 +336,5 @@ els.toggleBookmarkViewBtn.addEventListener('click', () => {
   }
 });
 
-updateBookmarkCount();
+updateStats();
 fetchTours();
