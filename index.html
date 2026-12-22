@@ -9,10 +9,21 @@
 <body>
   <header class="header">
     <h1>TourAPI 여행지 파인더</h1>
-    <p>지역·테마별 조회, 북마크(localStorage) 복사, 상세 모달 &amp; 지도 연결</p>
+    <p>지역·테마별 조회 · 오늘 어디 갈까 랜덤 뽑기 · 여행 스탬프 레벨업</p>
   </header>
 
   <main class="container">
+    <!-- 독창 기능: 여행 스탬프 진행률 카드 -->
+    <section class="stamp-card" aria-label="여행 스탬프 현황">
+      <div class="stamp-info">
+        <strong id="travelLevel">Lv.1 새싹 여행자</strong>
+        <span id="stampSummary">방문 완료 0곳 / 찜 0곳</span>
+      </div>
+      <div class="progress-track">
+        <div id="stampProgressBar" class="progress-fill" style="width: 0%;"></div>
+      </div>
+    </section>
+
     <section class="controls">
       <select id="areaSelect" aria-label="지역 선택">
         <option value="1">서울</option>
@@ -30,15 +41,18 @@
       </select>
 
       <input id="keywordInput" type="text" placeholder="키워드 검색 (예: 해변, 카페)" />
-      <button id="searchBtn" type="button">조회</button>
-      <button id="resetBtn" type="button" class="secondary-btn">초기화</button>
-      <button id="toggleBookmarkViewBtn" type="button">북마크 보기 (<span id="bookmarkCount">0</span>)</button>
-      <button id="copyBookmarkBtn" type="button" class="secondary-btn">북마크 복사</button>
+      <button id="searchBtn" type="button" class="btn-pink">조회</button>
+      <button id="randomPickBtn" type="button" class="btn-brown">오늘 어디 갈까?</button>
+      <button id="resetBtn" type="button" class="btn-mint">초기화</button>
+      <button id="toggleBookmarkViewBtn" type="button" class="btn-mint">
+        북마크 (<span id="bookmarkCount">0</span>)
+      </button>
+      <button id="copyBookmarkBtn" type="button" class="btn-mint">북마크 복사</button>
     </section>
 
     <div class="status-row">
       <p id="statusText" class="status">불러오는 중...</p>
-      <button id="emptyResetBtn" type="button" class="secondary-btn hidden">필터 초기화</button>
+      <button id="emptyResetBtn" type="button" class="btn-mint hidden">필터 초기화</button>
     </div>
 
     <section id="cardGrid" class="grid"></section>
