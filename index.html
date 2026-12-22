@@ -9,12 +9,12 @@
 <body>
   <header class="header">
     <h1>TourAPI 여행지 파인더</h1>
-    <p>지역·테마별 조회, 북마크(localStorage), 상세 모달 &amp; 지도 연결</p>
+    <p>지역·테마별 조회, 북마크(localStorage) 복사, 상세 모달 &amp; 지도 연결</p>
   </header>
 
   <main class="container">
     <section class="controls">
-      <select id="areaSelect">
+      <select id="areaSelect" aria-label="지역 선택">
         <option value="1">서울</option>
         <option value="6">부산</option>
         <option value="32">강원</option>
@@ -22,7 +22,7 @@
         <option value="31">경기</option>
       </select>
 
-      <select id="typeSelect">
+      <select id="typeSelect" aria-label="관광지 유형 선택">
         <option value="12">관광지</option>
         <option value="39">음식점</option>
         <option value="32">숙박</option>
@@ -31,12 +31,23 @@
 
       <input id="keywordInput" type="text" placeholder="키워드 검색 (예: 해변, 카페)" />
       <button id="searchBtn" type="button">조회</button>
+      <button id="resetBtn" type="button" class="secondary-btn">초기화</button>
       <button id="toggleBookmarkViewBtn" type="button">북마크 보기 (<span id="bookmarkCount">0</span>)</button>
+      <button id="copyBookmarkBtn" type="button" class="secondary-btn">북마크 복사</button>
     </section>
 
-    <p id="statusText" class="status">불러오는 중...</p>
+    <div class="status-row">
+      <p id="statusText" class="status">불러오는 중...</p>
+      <button id="emptyResetBtn" type="button" class="secondary-btn hidden">필터 초기화</button>
+    </div>
+
     <section id="cardGrid" class="grid"></section>
   </main>
+
+  <footer class="footer">
+    <p>출처: 한국관광공사 국문 관광정보 서비스(TourAPI) · DB 미사용(브라우저 <code>localStorage</code> 저장)</p>
+    <p>공공누리 유형 표시는 각 관광지 상세 모달에서 확인하실 수 있습니다.</p>
+  </footer>
 
   <dialog id="detailModal" class="modal">
     <article id="modalContent"></article>
